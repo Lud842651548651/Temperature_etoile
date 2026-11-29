@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur – Rayonnement du corps noir</title>
+<style>
+  :root{--ink:#1d2433;--muted:#5b6475;--line:#d9dee7;--bg:#f6f7fa;--accent:#2f5bd3;--ok:#1f8a4c;--warn:#b4541a;--red:#c0392b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.45}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:16px 24px}
+  header h1{margin:0;font-size:1.35rem;font-weight:600}
+  header p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
+  main{max-width:1200px;margin:0 auto;padding:20px 24px 40px}
+  .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card+.card{margin-top:18px}
+  .card h2{font-size:1.02rem;margin:0 0 10px;font-weight:600}
+  .card h3{font-size:.9rem;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+  .row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+  .row label{flex:0 0 150px;font-size:.93rem}
+  .row input[type=range]{flex:1;min-width:140px}
+  input[type=number]{font:inherit;width:96px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;text-align:right}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+  button.b{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 11px;font:inherit;font-size:.9rem;cursor:pointer;color:var(--ink)}
+  button.b:hover{border-color:var(--accent)}
+  button.b.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .readout{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:.95rem;align-items:center}
+  .readout .v{font-family:ui-monospace,Consolas,monospace;text-align:right}
+  .big{font-size:1.2rem;color:var(--accent)}
+  .swatch{width:100%;height:54px;border-radius:10px;border:1px solid var(--line);margin-top:4px;background:#000;display:flex;align-items:center;justify-content:center}
+  .swatch span{width:40px;height:40px;border-radius:50%;box-shadow:0 0 18px 8px currentColor;background:currentColor}
+  table.t{width:100%;border-collapse:collapse;font-size:.9rem}
+  table.t th,table.t td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}
+  table.t th{color:var(--muted);font-weight:600}
+  canvas{width:100%;display:block;border:1px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+  .note{font-size:.85rem;color:var(--muted);margin-top:8px}
+  .chk{display:flex;align-items:center;gap:6px;font-size:.92rem;margin:4px 0}
+  textarea{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:.85rem;border:1px solid var(--line);border-radius:6px;padding:6px}
+  .good{color:var(--ok)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulateur – Rayonnement du corps noir</h1>
+  <p>Enseignement scientifique, 1re · Thème 2.1 « Le rayonnement solaire » · Loi de Wien et loi de Stefan</p>
+</header>
+<main>
+<div class="grid">
+  <div>
+    <div class="card">
+      <h2>Spectre d'émission d'un corps noir</h2>
+      <canvas id="cv" height="430"></canvas>
+      <p class="note" id="cursorTxt">Déplacer la souris (ou le doigt) sur le graphique pour lire la longueur d'onde et l'intensité.</p>
+      <div class="btns">
+        <button class="b" id="keep">Garder cette courbe</button>
+        <button class="b" id="clearKeep">Effacer les courbes gardées</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="fixScale"> Bloquer l'échelle verticale (pour comparer les intensités)</label>
+      <div class="row"><label for="xmax">Axe des λ jusqu'à</label>
+        <select id="xmax" style="font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px">
+          <option value="1500">1 500 nm</option><option value="3000" selected>3 000 nm</option><option value="6000">6 000 nm</option>
+        </select></div>
+    </div>
+    <div class="card">
+      <h2>Mes relevés</h2>
+      <table class="t"><thead><tr><th>n°</th><th>Température T (K)</th><th>λmax (nm)</th></tr></thead><tbody id="tab"></tbody></table>
+      <div class="btns" style="margin-top:10px">
+        <button class="b primary" id="add">Noter cette mesure</button>
+        <button class="b" id="del">Supprimer la dernière</button>
+        <button class="b" id="copy">Copier pour le tableur</button>
+      </div>
+      <textarea id="tsv" rows="4" readonly hidden></textarea>
+      <p class="note" id="copyMsg"></p>
+    </div>
+  </div>
+  <div>
+    <div class="card" style="position:sticky;top:8px">
+      <h2>Réglages</h2>
+      <div class="row"><label for="T">Température</label><input type="range" id="T" min="1000" max="20000" step="10" value="3000"><input type="number" id="Tn" min="1000" max="20000" step="10" value="3000"> K</div>
+      <div class="btns">
+        <button class="b" data-t="3000">3 000 K</button>
+        <button class="b" data-t="4000">4 000 K</button>
+        <button class="b" data-t="5000">5 000 K</button>
+        <button class="b" data-t="6000">6 000 K</button>
+        <button class="b" data-t="8000">8 000 K</button>
+        <button class="b" data-t="10000">10 000 K</button>
+      </div>
+      <h3>Mesures</h3>
+      <div class="readout">
+        <span>Longueur d'onde d'émission maximale λmax</span><span class="v big" id="lmax"></span>
+        <span>Domaine de λmax</span><span class="v" id="dom"></span>
+        <span>Puissance émise par m² (loi de Stefan, σT⁴)</span><span class="v" id="ps"></span>
+      </div>
+      <h3>Couleur perçue par l'œil</h3>
+      <div class="swatch"><span id="sw"></span></div>
+      <p class="note">La couleur perçue résulte de toutes les longueurs d'onde visibles émises, pas seulement de λmax.</p>
+      <p class="note">Modèle : corps noir idéal (loi de Planck). Intensité en unité arbitraire. σ = 5,67 × 10⁻⁸ W·m⁻²·K⁻⁴.</p>
+    </div>
+  </div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const h=6.62607e-34,c=2.99792e8,kB=1.380649e-23,SIG=5.670374e-8,WIEN=2.8978e-3,TREF=6000;
+function planck(nm,T){ const l=nm*1e-9; const x=h*c/(l*kB*T); if(x>700) return 0; return 2*h*c*c/Math.pow(l,5)/(Math.exp(x)-1); }
+const REF=planck(WIEN/TREF*1e9,TREF)/100;
+const I=(nm,T)=>planck(nm,T)/REF;
+const fmt=(x,d)=>x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
+function sci(x){ const e=Math.floor(Math.log10(x)); const m=x/Math.pow(10,e); return fmt(m,2)+' × 10'+String(e).split('').map(ch=>'⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(ch)]||'⁻').join(''); }
+/* couleur perçue : fonctions colorimétriques CIE 1931 (approximation de Wyman et al., 2013) */
+function g(x,m,s1,s2){ const t=(x-m)/(x<m?s1:s2); return Math.exp(-0.5*t*t); }
+function xyz(l){ return [1.056*g(l,599.8,37.9,31.0)+0.362*g(l,442.0,16.0,26.7)-0.065*g(l,501.1,20.4,26.2),
+  0.821*g(l,568.8,46.9,40.5)+0.286*g(l,530.9,16.3,31.1), 1.217*g(l,437.0,11.8,36.0)+0.681*g(l,459.0,26.0,13.8)]; }
+function bbColor(T){ let X=0,Y=0,Z=0; for(let l=380;l<=780;l+=5){ const p=planck(l,T); const [a,b,cc]=xyz(l); X+=p*a;Y+=p*b;Z+=p*cc; }
+  let r=3.2406*X-1.5372*Y-0.4986*Z, gg=-0.9689*X+1.8758*Y+0.0415*Z, bb=0.0557*X-0.2040*Y+1.0570*Z;
+  const m=Math.max(r,gg,bb); [r,gg,bb]=[r,gg,bb].map(v=>Math.max(0,v/m));
+  const gam=v=>v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055;
+  return `rgb(${[r,gg,bb].map(v=>Math.round(255*gam(v))).join(',')})`; }
+function wl2rgb(w){ let r=0,g=0,b=0;
+  if(w<440){r=-(w-440)/60;b=1;} else if(w<490){g=(w-440)/50;b=1;} else if(w<510){g=1;b=-(w-510)/20;}
+  else if(w<580){r=(w-510)/70;g=1;} else if(w<645){r=1;g=-(w-645)/65;} else r=1;
+  return `rgba(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)},0.35)`; }
+
+let T=3000, kept=[], fixedY=null, cursor=null, rel=[];
+function setT(v){ T=Math.max(1000,Math.min(20000,Math.round(v))); $('T').value=T; $('Tn').value=T; draw(); }
+function niceStep(r){ const p=Math.pow(10,Math.floor(Math.log10(r))); const n=r/p; return (n<1.5?1:n<3.5?2:n<7.5?5:10)*p; }
+function draw(){
+  const cv=$('cv'), dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=430;
+  cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  const m={l:58,r:16,t:30,b:44}, XM=+$('xmax').value;
+  const lm=WIEN/T*1e9, peak=I(lm,T);
+  let ymax = fixedY ?? peak*1.15;
+  const X=l=>m.l+l/XM*(W-m.l-m.r), Y=v=>H-m.b-v/ymax*(H-m.t-m.b);
+  // bande visible
+  for(let w=400;w<800;w+=2){ ctx.fillStyle=wl2rgb(w); ctx.fillRect(X(w),m.t,X(w+2)-X(w)+0.5,H-m.t-m.b); }
+  ctx.font='12px system-ui'; ctx.textAlign='center';
+  ctx.fillStyle='#5b3a9b'; if(X(400)-m.l>70) ctx.fillText('Ultraviolet',(m.l+X(400))/2,m.t-10);
+  ctx.fillStyle='#1d6fa3'; ctx.fillText('Visible',X(600),m.t-10);
+  ctx.fillStyle='#b0281a'; ctx.fillText('Infrarouge',(X(800)+W-m.r)/2,m.t-10);
+  // grille
+  const xs=XM<=1500?100:XM<=3000?250:500;
+  ctx.strokeStyle='#e3e7ee'; ctx.fillStyle='#5b6475'; ctx.lineWidth=1;
+  for(let l=0;l<=XM;l+=xs/ (XM<=1500?2:5)){ ctx.beginPath(); ctx.moveTo(X(l),m.t); ctx.lineTo(X(l),H-m.b); ctx.strokeStyle='#eef1f5'; ctx.stroke(); }
+  for(let l=0;l<=XM;l+=xs){ ctx.beginPath(); ctx.moveTo(X(l),m.t); ctx.lineTo(X(l),H-m.b); ctx.strokeStyle='#cfd5df'; ctx.stroke(); ctx.fillText(fmt(l,0),X(l),H-m.b+16); }
+  const ys=niceStep(ymax/6); ctx.textAlign='right';
+  for(let v=0;v<=ymax*1.0001;v+=ys){ ctx.beginPath(); ctx.moveTo(m.l,Y(v)); ctx.lineTo(W-m.r,Y(v)); ctx.strokeStyle='#e3e7ee'; ctx.stroke(); ctx.fillText(fmt(v,ys<1?1:0),m.l-6,Y(v)+4); }
+  ctx.textAlign='center'; ctx.fillText("Longueur d'onde λ (nm)",(m.l+W-m.r)/2,H-8);
+  ctx.save(); ctx.translate(14,(m.t+H-m.b)/2); ctx.rotate(-Math.PI/2); ctx.fillText('Intensité (unité arbitraire)',0,0); ctx.restore();
+  ctx.strokeStyle='#1d2433'; ctx.beginPath(); ctx.moveTo(m.l,m.t); ctx.lineTo(m.l,H-m.b); ctx.lineTo(W-m.r,H-m.b); ctx.stroke();
+  // courbes
+  const curve=(TT,col,lw)=>{ ctx.save(); ctx.beginPath(); ctx.rect(m.l,m.t-2,W-m.l-m.r,H-m.t-m.b+2); ctx.clip();
+    ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.beginPath(); for(let px=0;px<=W-m.l-m.r;px++){ const l=Math.max(1,px/(W-m.l-m.r)*XM); const y=Y(I(l,TT)); px?ctx.lineTo(m.l+px,y):ctx.moveTo(m.l+px,y);} ctx.stroke(); ctx.restore(); };
+  kept.forEach(k=>{ curve(k,'#9aa3b2',1.5); const l=WIEN/k*1e9, v=I(l,k); if(v<ymax){ ctx.fillStyle='#6b7385'; ctx.textAlign='left'; ctx.fillText(fmt(k,0)+' K',X(l)+6,Math.max(m.t+12,Y(v)-6)); } });
+  curve(T,'#1d2433',2.5);
+  if(peak<=ymax*1.001 && lm<=XM){ ctx.fillStyle='#c0392b'; ctx.beginPath(); ctx.arc(X(lm),Y(peak),5,0,7); ctx.fill();
+    ctx.setLineDash([4,4]); ctx.strokeStyle='#c0392b'; ctx.beginPath(); ctx.moveTo(X(lm),Y(peak)); ctx.lineTo(X(lm),H-m.b); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign='left'; ctx.fillText('λmax',X(lm)+8,Y(peak)-6); }
+  else { ctx.fillStyle='#c0392b'; ctx.textAlign='left'; ctx.fillText(peak>ymax?'maximum hors de l’échelle (débloquer l’échelle)':'λmax hors de l’axe',m.l+8,m.t+14); }
+  if(cursor!==null && cursor>=0 && cursor<=XM){ const v=I(Math.max(1,cursor),T); ctx.strokeStyle='#2f5bd3'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(X(cursor),m.t); ctx.lineTo(X(cursor),H-m.b); ctx.stroke();
+    if(v<=ymax){ ctx.fillStyle='#2f5bd3'; ctx.beginPath(); ctx.arc(X(cursor),Y(v),4,0,7); ctx.fill(); }
+    $('cursorTxt').textContent=`Curseur : λ = ${fmt(cursor,0)} nm ; intensité = ${fmt(v,v<10?2:1)} (unité arbitraire)`; }
+  // mesures
+  $('lmax').textContent=fmt(lm,0)+' nm';
+  $('dom').textContent= lm<400?'ultraviolet':lm<=800?'visible':'infrarouge';
+  const ps=SIG*Math.pow(T,4); $('ps').textContent=sci(ps)+' W/m²';
+  
+  $('sw').style.color=bbColor(T);
+}
+function relXY(e){ const cv=$('cv'), b=cv.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-b.left; const W=cv.clientWidth, m={l:58,r:16}; return (x-m.l)/(W-m.l-m.r)*(+$('xmax').value); }
+$('cv').addEventListener('pointermove',e=>{ cursor=Math.round(relXY(e)); draw(); });
+$('cv').addEventListener('pointerdown',e=>{ cursor=Math.round(relXY(e)); draw(); });
+$('T').oninput=e=>setT(+e.target.value);
+$('Tn').onchange=e=>setT(+e.target.value);
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setT(+b.dataset.t));
+$('keep').onclick=()=>{ if(!kept.includes(T)) kept.push(T); if(kept.length>8) kept.shift(); draw(); };
+$('clearKeep').onclick=()=>{ kept=[]; draw(); };
+$('fixScale').onchange=e=>{ fixedY=e.target.checked? I(WIEN/T*1e9,T)*1.15 : null; draw(); };
+$('xmax').onchange=draw;
+function renderTab(){ $('tab').innerHTML=rel.map((r,i)=>`<tr><td>${i+1}</td><td>${fmt(r[0],0)}</td><td>${fmt(r[1],0)}</td></tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:#5b6475">Aucune mesure</td></tr>'; }
+$('add').onclick=()=>{ rel.push([T,Math.round(WIEN/T*1e9)]); renderTab(); };
+$('del').onclick=()=>{ rel.pop(); renderTab(); };
+$('copy').onclick=async()=>{ const txt='T (K)\tλmax (nm)\n'+rel.map(r=>r[0]+'\t'+r[1]).join('\n');
+  try{ await navigator.clipboard.writeText(txt); $('copyMsg').textContent='Tableau copié : le coller dans le tableur (Ctrl+V).'; $('tsv').hidden=true; }
+  catch(err){ const ta=$('tsv'); ta.hidden=false; ta.value=txt; ta.select(); $('copyMsg').textContent='Sélectionner le texte ci-dessus, le copier (Ctrl+C) puis le coller dans le tableur.'; } };
+window.addEventListener('resize',draw);
+renderTab(); setT(3000);
+</script>
+</body>
+</html>
